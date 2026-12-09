@@ -2,6 +2,8 @@
 
 A ground-up, real-time custom C++ firmware for the **OSGO v002** 6HP Eurorack module (Arduino Nano / ATmega328P + `128×64` I2C OLED), transforming the original Scope-O-Matic oscilloscope into a fast, multi-mode modular utility inspired by dark Material Design (`@oled_material_dark`) and specifically zoned for dual-color (`16 px` yellow header / `48 px` blue viewport) `SSD1306` / `SH1106` OLEDs.
 
+> **Version History:** See [CHANGELOG.md](CHANGELOG.md) for detailed release notes, memory footprints, and optimizations across versions.
+
 ---
 
 ## Screen Gallery (`128×64` Dual-Color OLED)
@@ -93,8 +95,15 @@ Verified directly against the **OSGO v002 PCB Gerber files** (`Gerber_osgo_front
 ```text
 osgo-custom-firmware/
 ├── platformio.ini              # nanoatmega328 (57600) & nanoatmega328new (115200)
+├── CHANGELOG.md                # Release history & memory benchmarks
 ├── version.txt                 # Monotonic firmware version counter
-├── scripts/bump_version.py     # Pre-build version increment & DD/MM/YYYY date stamp
+├── scripts/
+│   ├── bump_version.py         # Pre-build version increment & DD/MM/YYYY date stamp
+│   └── package_release.py      # Cross-platform .zip / .tar.gz / .hex packager
+├── flash/
+│   ├── flash.sh                # macOS / Linux auto-detect avrdude flasher
+│   ├── flash.bat / flash.ps1   # Windows 10/11 auto-detect COM & avrdude flasher
+│   └── flash_web.html          # Zero-install WebSerial STK500v1 browser flasher
 ├── src/
 │   ├── main.cpp                # State machine, 4-button UX & mode loop
 │   ├── config.h                # Hardware pinout, calibration constants & SharedDspBuffer
