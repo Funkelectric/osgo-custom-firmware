@@ -2,8 +2,6 @@
 
 A ground-up, real-time custom C++ firmware for the **OSGO v002** 6HP Eurorack module (Arduino Nano / ATmega328P + `128×64` I2C OLED), transforming the original Scope-O-Matic oscilloscope into a fast, multi-mode modular utility inspired by dark Material Design (`@oled_material_dark`) and specifically zoned for dual-color (`16 px` yellow header / `48 px` blue viewport) `SSD1306` / `SH1106` OLEDs.
 
-![OSGO v002 Custom Firmware UI Concept](docs/ui_mockup.png)
-
 ---
 
 ## Screen Gallery (`128×64` Dual-Color OLED)
@@ -96,7 +94,6 @@ osgo-custom-firmware/
 │   ├── dsp/                    # pitch (AMDF + parabolic interp), fft_fixed (128-pt)
 │   └── ui/                     # display (TWI 800kHz + DisplayDriver), widgets, screens, sarmiento_logo
 └── docs/
-    ├── ui_mockup.png           # Concept UI reference
     ├── splash_mockup.png       # Dual-color OLED boot splash mockup
     └── screenshots/            # Pixel-exact 128x64 dual-color OLED screen captures
 ```
