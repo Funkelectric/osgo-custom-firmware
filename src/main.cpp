@@ -2,6 +2,7 @@
 #include "dsp/analyzers.h"
 #include "dsp/fft_fixed.h"
 #include "dsp/pitch.h"
+#include "dsp/visuals.h"
 #include "hal/adc_fast.h"
 #include "hal/buttons.h"
 #include "hal/storage.h"
@@ -14,7 +15,7 @@ uint8_t g_aux32[FFT_BANDS];
 AppSettings g_cfg;
 
 namespace {
-constexpr uint8_t MENU_TOTAL_ITEMS   = 7;
+constexpr uint8_t MENU_TOTAL_ITEMS   = 9;
 constexpr uint8_t SETTINGS_ITEMS     = 8;
 constexpr uint8_t LIST_VISIBLE_ROWS  = 5;
 
@@ -39,6 +40,8 @@ union ModeCache {
   FftResult   fft;
   ClkResult   clk;
   VuResult    vu;
+  FireResult  fire;
+  BotResult   bot;
 } s_cache;
 
 // CV Roll state
@@ -67,7 +70,7 @@ void updateListNavigation(uint8_t &idx, uint8_t &scroll, uint8_t totalItems, But
 }
 
 void enterLiveMode(AppMode m) {
-  if (m > MODE_VU) m = MODE_SCOPE;
+  if (m > MODE_BOT) m = MODE_SCOPE;
   g_cfg.mode = (uint8_t)m;
   s_prevLiveMode = m;
   s_uiState = m;
@@ -96,6 +99,12 @@ void enterLiveMode(AppMode m) {
   } else if (m == MODE_VU) {
     Analyzers::resetVu();
     s_cache.vu = VuResult{};
+  } else if (m == MODE_FIRE) {
+    Visuals::resetFire();
+    s_cache.fire = FireResult{};
+  } else if (m == MODE_BOT) {
+    Visuals::resetBot();
+    s_cache.bot = BotResult{};
   }
 }
 
@@ -108,7 +117,7 @@ void handleMenuButtons() {
   updateListNavigation(s_menuIdx, s_menuScroll, MENU_TOTAL_ITEMS, eUp, eDown);
 
   if (eSel == EVT_CLICK) {
-    if (s_menuIdx < 6) {
+    if (s_menuIdx < 8) {
       enterLiveMode((AppMode)s_menuIdx);
       Storage::markDirty();
     } else {
@@ -246,6 +255,10 @@ void handleLiveButtons() {
       g_cfg.adcRef = (g_cfg.adcRef == ADC_REF_1V1) ? ADC_REF_5V0 : ADC_REF_1V1;
       AdcFast::setReference((AdcRefMode)g_cfg.adcRef);
       Analyzers::resetVu();
+      Storage::markDirty();
+    } else if (s_uiState == MODE_FIRE || s_uiState == MODE_BOT) {
+      if (up && g_cfg.visSensIdx > 0) g_cfg.visSensIdx--;
+      if (dn && g_cfg.visSensIdx < 2) g_cfg.visSensIdx++;
       Storage::markDirty();
     }
     Buttons::touchActivity();
@@ -387,6 +400,27 @@ void loop() {
       }
       digitalWrite(PIN_LED, s_cache.vu.clipped ? HIGH : LOW);
       Screens::renderVu(s_cache.vu, s_held, hud);
+      break;
+    }
+
+    case MODE_FIRE: {
+      if (!s_held) {
+        s_cache.fire = Visuals::stepFire(g_cfg.visSensIdx);
+      }
+      digitalWrite(PIN_LED, (s_cache.fire.peakPct > 60) ? HIGH : LOW);
+      Screens::renderFire(s_cache.fire, g_cfg.visSensIdx, s_held, hud);
+      break;
+    }
+
+    case MODE_BOT: {
+      if (!s_held) {
+        BotResult br = Visuals::stepBot(g_cfg.visSensIdx);
+        if (!Buttons::anyRawPressed()) {
+          s_cache.bot = br;
+        }
+      }
+      digitalWrite(PIN_LED, (s_cache.bot.blinkCnt > 0) ? HIGH : LOW);
+      Screens::renderBot(s_cache.bot, s_held);
       break;
     }
 

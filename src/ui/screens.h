@@ -3,6 +3,7 @@
 #include "../dsp/analyzers.h"
 #include "../dsp/fft_fixed.h"
 #include "../dsp/pitch.h"
+#include "../dsp/visuals.h"
 #include "../hal/adc_fast.h"
 #include <stdint.h>
 
@@ -29,6 +30,10 @@ public:
   static void renderClk(const ClkResult &res, uint8_t divIdx, bool held, bool showHud);
 
   static void renderVu(const VuResult &res, bool held, bool showHud);
+
+  static void renderFire(const FireResult &res, uint8_t sensIdx, bool held, bool showHud);
+
+  static void renderBot(const BotResult &res, bool held);
 
   static void renderQuickMenu(uint8_t selectedIdx, uint8_t scrollTop);
 

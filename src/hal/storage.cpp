@@ -35,11 +35,12 @@ uint8_t computeChecksum(const EepromRecord &rec) {
 }
 
 void sanitize(AppSettings &cfg) {
-  if (cfg.mode > MODE_VU)   cfg.mode = MODE_SCOPE;
+  if (cfg.mode > MODE_BOT)  cfg.mode = MODE_SCOPE;
   if (cfg.scopeTimeIdx > 7) cfg.scopeTimeIdx = 3; // 2.0ms default
   if (cfg.rollTimeIdx > 5)  cfg.rollTimeIdx = 3;  // 0.5s/div default
   if (cfg.fftSpanIdx > 2)   cfg.fftSpanIdx = 0;   // 20 kHz default
   if (cfg.clkDivIdx > 3)    cfg.clkDivIdx = 0;    // x1 default
+  if (cfg.visSensIdx > 2)   cfg.visSensIdx = 1;   // 2x default
   if (cfg.hudMode > HUD_OFF) cfg.hudMode = HUD_AUTO;
   cfg.trigFalling = cfg.trigFalling ? 1 : 0;
   cfg.trigMode = (cfg.trigMode <= (uint8_t)TRIG_NORMAL) ? cfg.trigMode : (uint8_t)TRIG_AUTO;
@@ -56,6 +57,7 @@ void Storage::loadDefaults(AppSettings &cfg) {
   cfg.rollTimeIdx  = 3; // 0.5s/div
   cfg.fftSpanIdx   = 0; // 20 kHz
   cfg.clkDivIdx    = 0; // x1
+  cfg.visSensIdx   = 1; // 2x
   cfg.hudMode      = HUD_AUTO;
   cfg.trigFalling  = 0;
   cfg.trigMode     = TRIG_AUTO;

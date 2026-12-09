@@ -66,8 +66,10 @@ enum AppMode : uint8_t {
   MODE_ROLL     = 3,
   MODE_CLK      = 4,
   MODE_VU       = 5,
-  MODE_MENU     = 6,
-  MODE_SETTINGS = 7
+  MODE_FIRE     = 6,
+  MODE_BOT      = 7,
+  MODE_MENU     = 8,
+  MODE_SETTINGS = 9
 };
 
 enum HudMode : uint8_t {
@@ -96,7 +98,8 @@ struct AppSettings {
   uint8_t scopeTimeIdx;  // 0..7
   uint8_t rollTimeIdx;   // 0..5
   uint8_t fftSpanIdx;    // 0..2 (20kHz, 9.6kHz, 4.8kHz)
-  uint8_t clkDivIdx;     // 0..3 (x1, /2, /4, 24PPQ)
+  uint8_t clkDivIdx  : 4;  // 0..3 (x1, /2, /4, 24PPQ)
+  uint8_t visSensIdx : 4;  // 0..2 (1x, 2x, 4x for Fire & Bass Bot)
   uint8_t hudMode;       // HudMode
   uint8_t trigFalling;   // 0 = Rising, 1 = Falling
   uint8_t trigMode;      // TrigMode (Auto / Normal)

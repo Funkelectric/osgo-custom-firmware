@@ -8,8 +8,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+*(Nothing unreleased yet.)*
+
+---
+
+## [1.0.4] — 2026-12-10
+
+**Memory (`nanoatmega328`):** `1477 / 2048 B` SRAM (**72.1%**) · `28942 / 30720 B` Flash (**94.2%**)  
+**Release:** [`v1.0.4`](https://github.com/Funkelectric/osgo-custom-firmware/releases/tag/v1.0.4)
+
 ### Added
-- Cross-platform pre-built release & flasher toolchain (`flash/flash.sh` for macOS/Linux, `flash/flash.bat` + `flash/flash.ps1` for Windows 10/11, `flash/flash_web.html` zero-install WebSerial STK500v1 browser flasher, `scripts/package_release.py`, and `.github/workflows/release.yml` CI release automation).
+- **`BAYER FIRE` Mode (`src/dsp/visuals.h/.cpp`, `Screens::renderFire`):**
+  - DOOM-style cellular flame simulation using a persistent `32×8` heat grid inside `g_dsp.wave` (`0 B` extra SRAM) rendered across the blue viewport with a `4×4` Bayer ordered dithering matrix in `PROGMEM` and linear vertical interpolation.
+  - Stoked by `64` fast ADC scalar reads per frame (preserving `g_dsp.wave` in-place) with high-frequency slew sparks for hi-hats/transients and selectable `1x`/`2x`/`4x` sensitivity (`^`/`v`).
+- **`BASS BOT` Mode (`src/dsp/visuals.h/.cpp`, `Screens::renderBot`):**
+  - Audio-reactive modular robot visualizer with CV/LFO-tracking pupils, kick/transient wink detector, live `64`-sample waveform mouth, and dynamic yellow mood pill (`SLEEP` / `GROOVE` / `KICK!` / `ACID!`).
+- **Screen Captures & Packaging:** Added `docs/screenshots/09_fire.png` and `docs/screenshots/10_bot.png`, updated Quick Mode Menu to 9 scrollable items, persisted `visSensIdx` in 4-bit packed `AppSettings` (keeping `EepromRecord` within 16 bytes), and shipped cross-platform release bundle (`flash.sh`, `flash.bat`, `flash.ps1`, `flash_web.html`, `package_release.py`, `.github/workflows/release.yml`).
 
 ---
 

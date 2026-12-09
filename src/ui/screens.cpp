@@ -22,6 +22,8 @@ const char STR_FFT[]       PROGMEM = "FFT";
 const char STR_CV_ROLL[]   PROGMEM = "CV ROLL";
 const char STR_CLK_BPM[]   PROGMEM = "CLK/BPM";
 const char STR_VU_DYN[]    PROGMEM = "VU/DYN";
+const char STR_FIRE[]      PROGMEM = "FIRE";
+const char STR_BASS_BOT[]  PROGMEM = "BASS BOT";
 const char STR_SEL_MODE[]  PROGMEM = "SELECT MODE";
 const char STR_SETTINGS[]  PROGMEM = "SETTINGS";
 const char STR_HOLD[]      PROGMEM = "HOLD";
@@ -40,10 +42,12 @@ const char MENU_2[] PROGMEM = "FFT SPECTRUM";
 const char MENU_3[] PROGMEM = "CV ROLL";
 const char MENU_4[] PROGMEM = "CLK / BPM";
 const char MENU_5[] PROGMEM = "VU / DYN METER";
-const char MENU_6[] PROGMEM = "SETTINGS";
+const char MENU_6[] PROGMEM = "BAYER FIRE";
+const char MENU_7[] PROGMEM = "BASS BOT";
+const char MENU_8[] PROGMEM = "SETTINGS";
 
-const char *const MENU_ITEMS[7] PROGMEM = {
-  MENU_0, MENU_1, MENU_2, MENU_3, MENU_4, MENU_5, MENU_6
+const char *const MENU_ITEMS[9] PROGMEM = {
+  MENU_0, MENU_1, MENU_2, MENU_3, MENU_4, MENU_5, MENU_6, MENU_7, MENU_8
 };
 
 const char ROLL_0[] PROGMEM = "50ms/d";
@@ -708,11 +712,135 @@ void Screens::renderVu(const VuResult &res, bool held, bool showHud) {
   g_display.flush();
 }
 
+void Screens::renderFire(const FireResult &res, uint8_t sensIdx, bool held, bool showHud) {
+  g_display.clear();
+
+  const uint8_t yTop = (showHud || held) ? BLUE_TOP : 16;
+  const uint8_t hSpan = (uint8_t)(OLED_HEIGHT - 1 - yTop); // 46 or 47 px
+
+  for (uint8_t y = yTop; y < OLED_HEIGHT; ++y) {
+    uint8_t bayerRow[4];
+    for (uint8_t bx = 0; bx < 4; ++bx) {
+      bayerRow[bx] = Visuals::getFireBayerThreshold(bx, y);
+    }
+
+    uint16_t dy = (uint16_t)(y - yTop) * (FIRE_ROWS - 1);
+    uint8_t r0 = (uint8_t)(dy / hSpan);
+    uint8_t frac = (uint8_t)(dy % hSpan);
+    if (r0 >= FIRE_ROWS - 1) {
+      r0 = FIRE_ROWS - 2;
+      frac = hSpan;
+    }
+    const uint8_t *row0 = &g_dsp.wave[r0 * FIRE_COLS];
+    const uint8_t *row1 = &g_dsp.wave[(r0 + 1) * FIRE_COLS];
+
+    for (uint8_t col = 0; col < FIRE_COLS; ++col) {
+      uint16_t v = ((uint16_t)row0[col] * (hSpan - frac) + (uint16_t)row1[col] * frac) / hSpan;
+      uint8_t h4 = (uint8_t)(v >> 4); // 0..15
+      uint8_t xBase = (uint8_t)(col << 2);
+      for (uint8_t k = 0; k < 4; ++k) {
+        if (h4 > bayerRow[k]) {
+          g_display.setPixel(xBase + k, y, COL_WHITE);
+        }
+      }
+    }
+  }
+
+  if (showHud || held) {
+    Widgets::drawPillFilled_P(0, 1, STR_FIRE);
+
+    char sensStr[4];
+    sensStr[0] = (char)('0' + (1U << (sensIdx > 2 ? 2 : sensIdx)));
+    sensStr[1] = 'x';
+    sensStr[2] = '\0';
+
+    if (held) {
+      int16_t hw = Widgets::textWidth5x7_P(STR_HOLD) + 6;
+      Widgets::drawPillFilled_P(OLED_WIDTH - hw, 1, STR_HOLD);
+      Widgets::drawPillOutlineRight(OLED_WIDTH - hw - 2, 1, sensStr);
+    } else {
+      char pkBuf[12];
+      strcpy_P(pkBuf, PSTR("PK:"));
+      char *p = appendULong(pkBuf + 3, res.peakPct);
+      *p++ = '%';
+      *p = '\0';
+      int16_t pw = Widgets::drawPillOutlineRight(OLED_WIDTH, 1, pkBuf);
+      Widgets::drawPillOutlineRight(OLED_WIDTH - pw - 2, 1, sensStr);
+    }
+  }
+
+  g_display.flush();
+}
+
+void Screens::renderBot(const BotResult &res, bool held) {
+  g_display.clear();
+
+  // Yellow Header Zone (y = 1..11)
+  Widgets::drawPillFilled_P(0, 1, STR_BASS_BOT);
+
+  if (held) {
+    Widgets::drawPillFilled_P(OLED_WIDTH - (Widgets::textWidth5x7_P(STR_HOLD) + 6), 1, STR_HOLD);
+  } else {
+    const char *moodP = PSTR("GROOVE");
+    bool fillMood = false;
+    if (res.mood == 0) moodP = PSTR("SLEEP");
+    else if (res.mood == 2) { moodP = PSTR("KICK!"); fillMood = true; }
+    else if (res.mood == 3) { moodP = PSTR("ACID!"); fillMood = true; }
+
+    if (fillMood) {
+      int16_t mw = Widgets::textWidth5x7_P(moodP) + 6;
+      Widgets::drawPillFilled_P(OLED_WIDTH - mw, 1, moodP);
+    } else {
+      Widgets::drawPillOutlineRight_P(OLED_WIDTH, 1, moodP);
+    }
+  }
+
+  // Blue Viewport: Head frame + CV-tracking eyes + Live waveform mouth
+  g_display.drawRoundRect(18, 17, 92, 46, COL_WHITE);
+  g_display.drawRoundRect(32, 22, 20, 14, COL_WHITE);
+  g_display.drawRoundRect(76, 22, 20, 14, COL_WHITE);
+
+  if (res.mood == 0) {
+    // Sleeping closed eyelids
+    g_display.drawHLine(36, 29, 12, COL_WHITE);
+    g_display.drawHLine(80, 29, 12, COL_WHITE);
+  } else if (res.blinkCnt > 0) {
+    // Cheeky kick wink
+    g_display.drawHLine(36, 29, 12, COL_WHITE);
+    g_display.fillRect(83 + res.eyeX, 26 + res.eyeY, 6, 6, COL_WHITE);
+  } else {
+    g_display.fillRect(39 + res.eyeX, 26 + res.eyeY, 6, 6, COL_WHITE);
+    g_display.fillRect(83 + res.eyeX, 26 + res.eyeY, 6, 6, COL_WHITE);
+  }
+
+  // Live waveform mouth (x = 32..95, y = 43..54)
+  g_display.drawRoundRect(28, 41, 72, 16, COL_WHITE);
+  uint8_t span = (res.maxVal > res.minVal) ? (uint8_t)(res.maxVal - res.minVal) : 0;
+  uint8_t mid = (uint8_t)(((uint16_t)res.minVal + res.maxVal) >> 1);
+  uint8_t prevY = 49;
+  for (uint8_t i = 0; i < 64; ++i) {
+    uint8_t x = (uint8_t)(32 + i);
+    uint8_t y = 49;
+    if (span >= 8) {
+      int16_t dy = (int16_t)g_dsp.wave[i * 2] - (int16_t)mid;
+      int16_t mapped = 49 - ((dy * 10) / (int16_t)span);
+      if (mapped < 43) mapped = 43;
+      if (mapped > 54) mapped = 54;
+      y = (uint8_t)mapped;
+    }
+    if (i == 0) g_display.setPixel(x, y, COL_WHITE);
+    else        g_display.drawVSegment(x, prevY, y, COL_WHITE);
+    prevY = y;
+  }
+
+  g_display.flush();
+}
+
 void Screens::renderQuickMenu(uint8_t selectedIdx, uint8_t scrollTop) {
   g_display.clear();
   Widgets::drawPillFilled_P(0, 1, STR_SEL_MODE);
 
-  constexpr uint8_t TOTAL_ITEMS = 7;
+  constexpr uint8_t TOTAL_ITEMS = 9;
   constexpr uint8_t VISIBLE_ROWS = 5;
 
   for (uint8_t r = 0; r < VISIBLE_ROWS; ++r) {
