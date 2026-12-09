@@ -12,6 +12,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.0.5] — 2026-12-10
+
+**Memory (`nanoatmega328`):** `1477 / 2048 B` SRAM (**72.1%**) · `30470 / 30720 B` Flash (**94.2% → 99.2%**)  
+**Release:** [`v1.0.5`](https://github.com/Funkelectric/osgo-custom-firmware/releases/tag/v1.0.5)
+
+### Added
+- **Per-Mode 1.5 s Transition Splash Screens (`Screens::renderModeSplash`, `drawModeIcon`):**
+  - Displays a dedicated dual-color splash card (`1500 ms`, skippable via button tap after `220 ms` without double-triggering the menu) whenever switching to any of the 8 modes from the Quick Mode Menu.
+  - Each mode features a yellow `01/08`–`08/08` index pill + `OSGO` badge and a custom `28×28` geometric icon, title, DSP method, and `^`/`v` control hint in the blue viewport (`0 B` extra static SRAM).
+
+---
+
 ## [1.0.4] — 2026-12-10
 
 **Memory (`nanoatmega328`):** `1477 / 2048 B` SRAM (**72.1%**) · `28942 / 30720 B` Flash (**94.2%**)  

@@ -56,7 +56,7 @@ Pixel-accurate renders of the live firmware screens aligned to the `y = 0..15` y
 8. **BASS BOT (Audio-Reactive Synth Mascot):**
    - CV/LFO-tracking eyes, kick-synced winks, live oscilloscope mouth, and reactive yellow mood pill (`SLEEP` / `GROOVE` / `KICK!` / `ACID!`).
 9. **Quick Mode Menu & Persistent Settings:**
-   - Scrollable pill menu for switching all 8 live modes and configuring `HUD` (`AUTO`/`ALWAYS`/`FULL`), `TRIG EDGE` (`RISE`/`FALL`), `TRIG MODE` (`AUTO`/`NORM`), `OLED` (`SSD1306`/`SH1106`), `ADC REF` (`1.1V`/`5.0V`), `FLIP 180°`, and `ZERO CAL`.
+   - Scrollable pill menu for switching all 8 live modes (each with a custom `1.5 s` skippable transition splash showing a unique icon and `^`/`v` control hint) and configuring `HUD` (`AUTO`/`ALWAYS`/`FULL`), `TRIG EDGE` (`RISE`/`FALL`), `TRIG MODE` (`AUTO`/`NORM`), `OLED` (`SSD1306`/`SH1106`), `ADC REF` (`1.1V`/`5.0V`), `FLIP 180°`, and `ZERO CAL`.
    - Saved in ATmega328P EEPROM via a **16-slot checksummed wear-leveling ring** with 3.5 s deferred writes.
 
 ---
@@ -95,9 +95,9 @@ Verified directly against the **OSGO v002 PCB Gerber files** (`Gerber_osgo_front
 
 - **Zero `Wire.h` / `Adafruit_GFX` bloat:** Custom direct TWI driver (`800 kHz` with automatic `400 kHz` fallback) and direct `1024`-byte framebuffer save ~160 bytes of SRAM.
 - **Shared 256-byte DSP Union (`g_dsp`):** Scope, Tuner, FFT (`int8_t re[128] + im[128]`), and Roll share one 256-byte buffer.
-- **Memory Footprint (`nanoatmega328`, `v1.0.4`):**
+- **Memory Footprint (`nanoatmega328`, `v1.0.5`):**
   - **SRAM:** `1477 / 2048` bytes (**72.1%**, leaving `571` bytes free for stack; zero dynamic allocation)
-  - **Flash:** `28942 / 30720` bytes (**94.2%**)
+  - **Flash:** `30470 / 30720` bytes (**99.2%**)
 - **Auto-Versioning:** [scripts/bump_version.py](scripts/bump_version.py) increments the patch version in [version.txt](version.txt) on every PlatformIO build and writes `FW_VERSION_STR` and `FW_BUILD_DATE` (`DD/MM/YYYY`) into `src/build_info.h`.
 
 ```text

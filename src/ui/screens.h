@@ -10,6 +10,7 @@
 class Screens {
 public:
   static void renderBootSplash();
+  static void renderModeSplash(AppMode mode);
 
   static void renderScope(const ScopeCaptureResult &cap,
                           float freqHz,

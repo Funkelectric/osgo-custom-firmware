@@ -118,7 +118,20 @@ void handleMenuButtons() {
 
   if (eSel == EVT_CLICK) {
     if (s_menuIdx < 8) {
-      enterLiveMode((AppMode)s_menuIdx);
+      AppMode target = (AppMode)s_menuIdx;
+      Screens::renderModeSplash(target);
+      uint32_t t0 = millis();
+      while ((millis() - t0) < 1500UL) {
+        if ((millis() - t0) > 220UL && Buttons::anyRawPressed()) {
+          while (Buttons::anyRawPressed()) {
+            delay(15);
+          }
+          Buttons::init();
+          break;
+        }
+        delay(15);
+      }
+      enterLiveMode(target);
       Storage::markDirty();
     } else {
       s_settingsIdx = 0;

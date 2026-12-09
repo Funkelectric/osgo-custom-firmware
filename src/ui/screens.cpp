@@ -167,6 +167,104 @@ void drawMenuScrollbar(uint8_t selectedIdx, uint8_t totalItems) {
   int16_t thumbY = 17 + ((int16_t)selectedIdx * 34) / (totalItems - 1);
   g_display.fillRect(124, thumbY, 3, 11, COL_WHITE);
 }
+void drawModeIcon(AppMode mode, int16_t x, int16_t y) {
+  // 28x28 rounded badge on left of splash card
+  g_display.drawRoundRect(x, y, 28, 28, COL_WHITE);
+  switch (mode) {
+    case MODE_SCOPE:
+      g_display.drawDottedHLine(x + 3, y + 14, 22, 3);
+      g_display.drawLine(x + 3, y + 14, x + 8, y + 6, COL_WHITE);
+      g_display.drawLine(x + 8, y + 6, x + 15, y + 22, COL_WHITE);
+      g_display.drawLine(x + 15, y + 22, x + 21, y + 8, COL_WHITE);
+      g_display.drawLine(x + 21, y + 8, x + 25, y + 14, COL_WHITE);
+      break;
+    case MODE_TUNER:
+      g_display.drawHLine(x + 4, y + 15, 20, COL_WHITE);
+      g_display.drawVLine(x + 7, y + 13, 5, COL_WHITE);
+      g_display.drawVLine(x + 20, y + 13, 5, COL_WHITE);
+      g_display.fillRoundRect(x + 12, y + 7, 4, 15, COL_WHITE);
+      break;
+    case MODE_FFT:
+      g_display.fillRect(x + 4, y + 17, 3, 7, COL_WHITE);
+      g_display.fillRect(x + 8, y + 10, 3, 14, COL_WHITE);
+      g_display.fillRect(x + 12, y + 6, 3, 18, COL_WHITE);
+      g_display.fillRect(x + 16, y + 13, 3, 11, COL_WHITE);
+      g_display.fillRect(x + 20, y + 19, 3, 5, COL_WHITE);
+      g_display.drawHLine(x + 12, y + 4, 3, COL_WHITE);
+      break;
+    case MODE_ROLL:
+      g_display.drawDottedHLine(x + 3, y + 14, 22, 3);
+      g_display.drawLine(x + 3, y + 19, x + 10, y + 9, COL_WHITE);
+      g_display.drawLine(x + 10, y + 9, x + 18, y + 20, COL_WHITE);
+      g_display.drawLine(x + 18, y + 20, x + 24, y + 12, COL_WHITE);
+      g_display.drawHLine(x + 6, y + 5, 14, COL_WHITE);
+      g_display.drawLine(x + 6, y + 5, x + 9, y + 3, COL_WHITE);
+      break;
+    case MODE_CLK:
+      g_display.drawHLine(x + 3, y + 20, 5, COL_WHITE);
+      g_display.drawVLine(x + 8, y + 8, 13, COL_WHITE);
+      g_display.drawHLine(x + 8, y + 8, 6, COL_WHITE);
+      g_display.drawVLine(x + 14, y + 8, 13, COL_WHITE);
+      g_display.drawHLine(x + 14, y + 20, 5, COL_WHITE);
+      g_display.drawVLine(x + 19, y + 8, 13, COL_WHITE);
+      g_display.drawHLine(x + 19, y + 8, 5, COL_WHITE);
+      break;
+    case MODE_VU:
+      g_display.drawRoundRect(x + 4, y + 7, 20, 6, COL_WHITE);
+      g_display.fillRect(x + 6, y + 9, 13, 2, COL_WHITE);
+      g_display.drawRoundRect(x + 4, y + 15, 20, 6, COL_WHITE);
+      g_display.fillRect(x + 6, y + 17, 9, 2, COL_WHITE);
+      break;
+    case MODE_FIRE:
+      g_display.fillRect(x + 6, y + 18, 16, 6, COL_WHITE);
+      g_display.fillRect(x + 8, y + 13, 12, 5, COL_WHITE);
+      g_display.fillRect(x + 10, y + 9, 4, 4, COL_WHITE);
+      g_display.fillRect(x + 15, y + 10, 3, 3, COL_WHITE);
+      g_display.setPixel(x + 11, y + 6, COL_WHITE);
+      g_display.setPixel(x + 17, y + 7, COL_WHITE);
+      break;
+    case MODE_BOT:
+    default:
+      g_display.drawRoundRect(x + 5, y + 6, 7, 6, COL_WHITE);
+      g_display.fillRect(x + 8, y + 8, 2, 2, COL_WHITE);
+      g_display.drawRoundRect(x + 16, y + 6, 7, 6, COL_WHITE);
+      g_display.fillRect(x + 19, y + 8, 2, 2, COL_WHITE);
+      g_display.drawRoundRect(x + 5, y + 15, 18, 7, COL_WHITE);
+      g_display.drawHLine(x + 8, y + 18, 12, COL_WHITE);
+      break;
+  }
+}
+
+const char MS_T0[] PROGMEM = "AUDIO SCOPE";
+const char MS_T1[] PROGMEM = "CHROMA TUNER";
+const char MS_T2[] PROGMEM = "FFT SPECTRUM";
+const char MS_T3[] PROGMEM = "CV / LFO ROLL";
+const char MS_T4[] PROGMEM = "CLK / BPM";
+const char MS_T5[] PROGMEM = "VU / DYN";
+const char MS_T6[] PROGMEM = "BAYER FIRE";
+const char MS_T7[] PROGMEM = "BASS BOT";
+
+const char MS_S0[] PROGMEM = "SCHMITT TRIG";
+const char MS_S1[] PROGMEM = "AMDF PITCH";
+const char MS_S2[] PROGMEM = "128-PT RADIX2";
+const char MS_S3[] PROGMEM = "4x OVERSAMPLE";
+const char MS_S4[] PROGMEM = "250us PULSE";
+const char MS_S5[] PROGMEM = "PK + RMS dB";
+const char MS_S6[] PROGMEM = "4x4 DITHER";
+const char MS_S7[] PROGMEM = "CV EYES+WAVE";
+
+const char MS_H0[] PROGMEM = "^/v TIMEBASE";
+const char MS_H1[] PROGMEM = "LOCK <= +-5c";
+const char MS_H2[] PROGMEM = "^/v 5-20kHz";
+const char MS_H3[] PROGMEM = "^/v 50ms-2s";
+const char MS_H4[] PROGMEM = "^/v DIVIDER";
+const char MS_H5[] PROGMEM = "^/v 1.1/5.0V";
+const char MS_H6[] PROGMEM = "^/v 1x-4x";
+const char MS_H7[] PROGMEM = "^/v SENS";
+
+const char *const MS_TITLES[8] PROGMEM = { MS_T0, MS_T1, MS_T2, MS_T3, MS_T4, MS_T5, MS_T6, MS_T7 };
+const char *const MS_SUBS[8]   PROGMEM = { MS_S0, MS_S1, MS_S2, MS_S3, MS_S4, MS_S5, MS_S6, MS_S7 };
+const char *const MS_HINTS[8]  PROGMEM = { MS_H0, MS_H1, MS_H2, MS_H3, MS_H4, MS_H5, MS_H6, MS_H7 };
 } // namespace
 
 void Screens::getRollLabel(uint8_t idx, char *outBuf, uint8_t maxLen) {
@@ -231,6 +329,39 @@ void Screens::renderBootSplash() {
   Widgets::drawText5x7_P(vx, 54, STR_FW_VER, COL_WHITE);
   g_display.fillRect(vx + vw + 4, 57, 2, 2, COL_WHITE);
   Widgets::drawText5x7_P(vx + vw + 10, 54, STR_FW_DATE, COL_WHITE);
+
+  g_display.flush();
+}
+
+void Screens::renderModeSplash(AppMode mode) {
+  uint8_t idx = (uint8_t)mode;
+  if (idx > 7) idx = 0;
+
+  g_display.clear();
+
+  // Yellow Header Zone (y = 1..11): Mode index pill + OSGO badge
+  char idxBuf[8];
+  idxBuf[0] = '0';
+  idxBuf[1] = (char)('1' + idx);
+  idxBuf[2] = '/';
+  idxBuf[3] = '0';
+  idxBuf[4] = '8';
+  idxBuf[5] = '\0';
+  Widgets::drawPillFilled(0, 1, idxBuf);
+  Widgets::drawPillOutlineRight_P(OLED_WIDTH, 1, STR_OSGO);
+
+  // Blue Viewport Card (y = 17..63): custom mode icon + title + 2-line spec
+  g_display.drawRoundRect(0, 17, OLED_WIDTH, 46, COL_WHITE);
+  drawModeIcon(mode, 6, 26);
+
+  const char *titleP = (const char *)pgm_read_ptr(&MS_TITLES[idx]);
+  const char *subP   = (const char *)pgm_read_ptr(&MS_SUBS[idx]);
+  const char *hintP  = (const char *)pgm_read_ptr(&MS_HINTS[idx]);
+
+  Widgets::drawText5x7_P(40, 23, titleP, COL_WHITE);
+  g_display.drawHLine(40, 32, 82, COL_WHITE);
+  Widgets::drawText5x7_P(40, 36, subP, COL_WHITE);
+  Widgets::drawText5x7_P(40, 47, hintP, COL_WHITE);
 
   g_display.flush();
 }
