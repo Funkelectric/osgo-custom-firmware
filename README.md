@@ -1,4 +1,4 @@
-# OSGO v002 — Custom Firmware (Sarmiento Audio Bazar)
+# OSGO — Custom Firmware (Sarmiento Audio Bazar)
 
 A ground-up, real-time custom C++ firmware for the **OSGO v002** 6HP Eurorack module (Arduino Nano / ATmega328P + `128×64` I2C OLED), transforming the original Scope-O-Matic oscilloscope into a fast, multi-mode modular utility inspired by dark Material Design (`@oled_material_dark`) and specifically zoned for dual-color (`16 px` yellow header / `48 px` blue viewport) `SSD1306` / `SH1106` OLEDs.
 
