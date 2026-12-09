@@ -94,6 +94,7 @@ osgo-custom-firmware/
 │   ├── dsp/                    # pitch (AMDF + parabolic interp), fft_fixed (128-pt)
 │   └── ui/                     # display (TWI 800kHz + DisplayDriver), widgets, screens, sarmiento_logo
 └── docs/
+    ├── social_preview.png      # GitHub social preview banner (1280x640)
     ├── splash_mockup.png       # Dual-color OLED boot splash mockup
     └── screenshots/            # Pixel-exact 128x64 dual-color OLED screen captures
 ```
