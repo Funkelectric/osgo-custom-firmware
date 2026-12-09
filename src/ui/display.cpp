@@ -33,16 +33,29 @@ inline bool waitTwint() {
   }
   return true;
 }
+
+inline void waitTwsto() {
+  uint16_t guard = 500;
+  while ((TWCR & (1 << TWSTO)) && --guard) {
+  }
+}
 } // namespace
 
 void OledI2cDisplay::twiInit(bool fast800k) {
-  // Enable internal pull-ups on SDA (PC4) and SCL (PC5)
+  TWCR = 0; // Reset TWI peripheral cleanly before reconfiguring
   PORTC |= (1 << 4) | (1 << 5);
   TWSR = 0x00; // Prescaler = 1
   // 16 MHz / (16 + 2 * TWBR): TWBR=2 -> 800 kHz; TWBR=12 -> 400 kHz
   TWBR = fast800k ? 2 : 12;
   TWCR = (1 << TWEN);
   m_fastClock = fast800k;
+}
+
+void OledI2cDisplay::twiRecoverAndFallback() {
+  twiStop();
+  if (m_fastClock) {
+    twiInit(false);
+  }
 }
 
 bool OledI2cDisplay::twiStart(uint8_t addrWrite) {
@@ -67,6 +80,7 @@ bool OledI2cDisplay::twiWrite(uint8_t data) {
 
 void OledI2cDisplay::twiStop() {
   TWCR = (1 << TWINT) | (1 << TWSTO) | (1 << TWEN);
+  waitTwsto();
 }
 
 bool OledI2cDisplay::sendCommand(uint8_t cmd) {
@@ -109,10 +123,13 @@ bool OledI2cDisplay::begin() {
 
 void OledI2cDisplay::setType(OledDriverType type) {
   m_type = type;
+  // SSD1306 uses Horizontal Addressing (0x00) for single-burst 1024B flush;
+  // SH1106 requires Page Addressing (0x02) with 2-column offset.
+  sendCommand(0x20);
+  sendCommand(type == OLED_SSD1306 ? 0x00 : 0x02);
 }
 
 void OledI2cDisplay::setFlip(bool flip) {
-  m_flip = flip;
   sendCommand(flip ? 0xA0 : 0xA1);
   sendCommand(flip ? 0xC0 : 0xC8);
 }
@@ -127,15 +144,36 @@ void OledI2cDisplay::clear() {
 }
 
 void OledI2cDisplay::flush() {
-  const uint8_t colOffset = (m_type == OLED_SH1106) ? 2 : 0;
-
-  for (uint8_t page = 0; page < 8; ++page) {
-    // Set page and column start
-    if (!twiStart((OLED_I2C_ADDR << 1) | 0)) {
-      twiStop();
-      if (m_fastClock) {
-        twiInit(false); // Fallback permanently if 800kHz ever glitches
+  if (m_type == OLED_SSD1306) {
+    // Fast single-burst transfer over Horizontal Addressing Mode
+    static const uint8_t WIN_CMDS[] PROGMEM = {
+      0x20, 0x00,       // Horizontal addressing
+      0x21, 0x00, 0x7F, // Column 0..127
+      0x22, 0x00, 0x07  // Page 0..7
+    };
+    if (!sendCommandList(WIN_CMDS, sizeof(WIN_CMDS))) {
+      twiRecoverAndFallback();
+      return;
+    }
+    if (!twiStart((OLED_I2C_ADDR << 1) | 0) || !twiWrite(0x40)) {
+      twiRecoverAndFallback();
+      return;
+    }
+    for (uint16_t i = 0; i < OLED_FB_SIZE; ++i) {
+      if (!twiWrite(m_fb[i])) {
+        twiRecoverAndFallback();
+        return;
       }
+    }
+    twiStop();
+    return;
+  }
+
+  // SH1106: Page addressing with 2-column hardware offset
+  const uint8_t colOffset = 2;
+  for (uint8_t page = 0; page < 8; ++page) {
+    if (!twiStart((OLED_I2C_ADDR << 1) | 0)) {
+      twiRecoverAndFallback();
       return;
     }
     bool ok = twiWrite(0x00) &&
@@ -144,27 +182,19 @@ void OledI2cDisplay::flush() {
               twiWrite((uint8_t)(0x10 | (colOffset >> 4)));
     twiStop();
     if (!ok) {
-      if (m_fastClock) twiInit(false);
+      twiRecoverAndFallback();
       return;
     }
 
-    // Stream 128 bytes of this page directly from framebuffer
-    if (!twiStart((OLED_I2C_ADDR << 1) | 0)) {
-      twiStop();
-      if (m_fastClock) twiInit(false);
-      return;
-    }
-    if (!twiWrite(0x40)) {
-      twiStop();
-      if (m_fastClock) twiInit(false);
+    if (!twiStart((OLED_I2C_ADDR << 1) | 0) || !twiWrite(0x40)) {
+      twiRecoverAndFallback();
       return;
     }
 
     const uint8_t *row = &m_fb[(uint16_t)page * OLED_WIDTH];
     for (uint8_t x = 0; x < OLED_WIDTH; ++x) {
       if (!twiWrite(row[x])) {
-        twiStop();
-        if (m_fastClock) twiInit(false);
+        twiRecoverAndFallback();
         return;
       }
     }

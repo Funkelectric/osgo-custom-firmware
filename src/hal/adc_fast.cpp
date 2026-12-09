@@ -35,11 +35,37 @@ const TimebaseSpec TB_SPECS[8] PROGMEM = {
   {7, 1562, 160, false}   // 50ms/div  (1562 us/sample)
 };
 
-AdcRefMode s_refMode = ADC_REF_1V1;
 uint8_t s_prevMin = 80;
 uint8_t s_prevMax = 120;
 bool s_oneShotArmed = false;
 uint8_t s_oneShotBase = 95;
+
+inline bool schmittStep(uint8_t v, bool falling, uint8_t lowTh, uint8_t highTh, bool &armed) {
+  if (!falling) {
+    if (!armed) {
+      if (v <= lowTh) armed = true;
+    } else if (v >= highTh) {
+      return true;
+    }
+  } else {
+    if (!armed) {
+      if (v >= highTh) armed = true;
+    } else if (v <= lowTh) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void computeMinMax(uint16_t count, uint8_t &minV, uint8_t &maxV) {
+  minV = 255;
+  maxV = 0;
+  for (uint16_t i = 0; i < count; ++i) {
+    uint8_t v = g_dsp.wave[i];
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
+  }
+}
 
 inline uint8_t readSingle8(uint8_t adps) {
   ADCSRA = (uint8_t)((1 << ADEN) | (1 << ADSC) | (adps & 0x07));
@@ -76,7 +102,6 @@ void AdcFast::init(AdcRefMode refMode) {
 }
 
 void AdcFast::setReference(AdcRefMode refMode) {
-  s_refMode = refMode;
   uint8_t refs = (refMode == ADC_REF_1V1)
                    ? (uint8_t)((1 << REFS1) | (1 << REFS0))
                    : (uint8_t)(1 << REFS0);
@@ -155,24 +180,9 @@ ScopeCaptureResult AdcFast::captureScope(uint8_t timeIdx, bool falling, bool nor
 
     while (true) {
       uint8_t v = nextFreeRunSample();
-      if (!falling) {
-        if (!armed) {
-          if (v <= lowTh) armed = true;
-        } else {
-          if (v >= highTh) {
-            trigOk = true;
-            break;
-          }
-        }
-      } else {
-        if (!armed) {
-          if (v >= highTh) armed = true;
-        } else {
-          if (v <= lowTh) {
-            trigOk = true;
-            break;
-          }
-        }
+      if (schmittStep(v, falling, lowTh, highTh, armed)) {
+        trigOk = true;
+        break;
       }
 
       if (Buttons::anyRawPressed()) {
@@ -226,31 +236,16 @@ ScopeCaptureResult AdcFast::captureScope(uint8_t timeIdx, bool falling, bool nor
     res.trigOffset = 0;
     res.triggered = false;
     for (uint8_t i = 0; i < searchMax; ++i) {
-      uint8_t v = g_dsp.wave[i];
-      if (!falling) {
-        if (!armed && v <= lowTh) armed = true;
-        else if (armed && v >= highTh) {
-          res.trigOffset = i;
-          res.triggered = (span >= 6);
-          break;
-        }
-      } else {
-        if (!armed && v >= highTh) armed = true;
-        else if (armed && v <= lowTh) {
-          res.trigOffset = i;
-          res.triggered = (span >= 6);
-          break;
-        }
+      if (schmittStep(g_dsp.wave[i], falling, lowTh, highTh, armed)) {
+        res.trigOffset = i;
+        res.triggered = (span >= 6);
+        break;
       }
     }
   }
 
-  uint8_t minV = 255, maxV = 0;
-  for (uint16_t i = 0; i < spec.nSamples; ++i) {
-    uint8_t v = g_dsp.wave[i];
-    if (v < minV) minV = v;
-    if (v > maxV) maxV = v;
-  }
+  uint8_t minV, maxV;
+  computeMinMax(spec.nSamples, minV, maxV);
   res.minVal = minV;
   res.maxVal = maxV;
   res.midVal = (uint8_t)(((uint16_t)minV + maxV) >> 1);
@@ -326,12 +321,8 @@ bool AdcFast::pollOneShot(uint8_t timeIdx, bool falling, ScopeCaptureResult &out
   out.triggered = true;
   out.aborted = false;
 
-  uint8_t minV = 255, maxV = 0;
-  for (uint16_t i = 0; i < spec.nSamples; ++i) {
-    uint8_t v = g_dsp.wave[i];
-    if (v < minV) minV = v;
-    if (v > maxV) maxV = v;
-  }
+  uint8_t minV, maxV;
+  computeMinMax(spec.nSamples, minV, maxV);
   out.minVal = minV;
   out.maxVal = maxV;
   out.midVal = (uint8_t)(((uint16_t)minV + maxV) >> 1);

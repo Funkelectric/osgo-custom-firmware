@@ -4,7 +4,6 @@
 #include "../hal/buttons.h"
 #include <avr/pgmspace.h>
 #include <math.h>
-#include <stdio.h>
 
 namespace {
 const char NOTE_0[] PROGMEM = "C";
@@ -67,11 +66,17 @@ float findBestLag(const uint8_t *buf, uint8_t minLag, uint8_t maxLag, uint16_t m
   uint16_t prev = amdfLag(buf, minLag);
   uint16_t curr = amdfLag(buf, (uint8_t)(minLag + 1));
   uint8_t chosenLag = globalLag;
+  int32_t y0 = 0, y1 = 0, y2 = 0;
+  bool haveTriple = false;
 
   for (uint8_t lag = (uint8_t)(minLag + 1); lag < maxLag; ++lag) {
     uint16_t next = amdfLag(buf, (uint8_t)(lag + 1));
     if (curr <= prev && curr <= next && curr <= thresh) {
       chosenLag = lag;
+      y0 = (int32_t)prev;
+      y1 = (int32_t)curr;
+      y2 = (int32_t)next;
+      haveTriple = true;
       break;
     }
     prev = curr;
@@ -82,10 +87,11 @@ float findBestLag(const uint8_t *buf, uint8_t minLag, uint8_t maxLag, uint16_t m
     return (float)chosenLag;
   }
 
-  // Parabolic interpolation around chosenLag for sub-sample accuracy
-  int32_t y0 = (int32_t)amdfLag(buf, (uint8_t)(chosenLag - 1));
-  int32_t y1 = (int32_t)amdfLag(buf, chosenLag);
-  int32_t y2 = (int32_t)amdfLag(buf, (uint8_t)(chosenLag + 1));
+  if (!haveTriple) {
+    y0 = (int32_t)amdfLag(buf, (uint8_t)(chosenLag - 1));
+    y1 = (int32_t)amdfLag(buf, chosenLag);
+    y2 = (int32_t)amdfLag(buf, (uint8_t)(chosenLag + 1));
+  }
   int32_t denom = 2L * (y0 - 2L * y1 + y2);
   float delta = 0.0f;
   if (denom > 0) {
@@ -197,8 +203,8 @@ TunerResult Pitch::analyzeTuner() {
   TunerResult res{};
   freqToNote(0.0f, res.note);
 
-  // Pass 1: ~19.2 kHz (52 us/sample, 256 samples = 13.3 ms) -> covers ~160 Hz .. 1920 Hz
-  uint32_t totalUs = AdcFast::captureBurst(g_dsp.wave, WAVE_BUF_LEN, 6, 52);
+  // Pass 1: Free-running prescaler 64 (~19.23 kHz, 256 samples = 13.3 ms) -> ~160 Hz .. 1920 Hz
+  uint32_t totalUs = AdcFast::captureBurst(g_dsp.wave, WAVE_BUF_LEN, 6, 0);
   if (Buttons::anyRawPressed()) return res;
 
   uint8_t minV = 255, maxV = 0;

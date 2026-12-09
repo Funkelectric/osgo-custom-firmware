@@ -99,14 +99,13 @@ FftResult FftFixed::analyze(uint8_t spanIdx) {
   FftResult res{};
   if (spanIdx > 2) spanIdx = 0;
 
-  // Span 0: ~38.4 kHz (prescaler 32, interval 26 us -> Nyquist ~19.2 kHz)
-  // Span 1: ~19.2 kHz (prescaler 64, interval 52 us -> Nyquist ~9.6 kHz)
-  // Span 2: ~9.6 kHz  (prescaler 128, interval 104 us -> Nyquist ~4.8 kHz)
-  const uint8_t  adps = (uint8_t)(5 + spanIdx);
-  const uint16_t intUs = (uint16_t)(26U << spanIdx);
+  // Span 0: free-running prescaler 32 (~38.46 kHz -> ~19.2 kHz Nyquist)
+  // Span 1: free-running prescaler 64 (~19.23 kHz -> ~9.6 kHz Nyquist)
+  // Span 2: free-running prescaler 128 (~9.61 kHz -> ~4.8 kHz Nyquist)
+  const uint8_t adps = (uint8_t)(5 + spanIdx);
 
-  // Capture 128 samples into g_dsp.wave[0..127] (temporarily using first half)
-  uint32_t totalUs = AdcFast::captureBurst(g_dsp.wave, FFT_SIZE, adps, intUs);
+  // Capture 128 samples into g_dsp.wave[0..127] with zero software timer jitter
+  uint32_t totalUs = AdcFast::captureBurst(g_dsp.wave, FFT_SIZE, adps, 0);
   if (Buttons::anyRawPressed() || totalUs == 0) {
     return res;
   }
