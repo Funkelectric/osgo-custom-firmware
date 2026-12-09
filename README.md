@@ -109,10 +109,20 @@ osgo-custom-firmware/
 
 ---
 
-## Build & Upload (PlatformIO)
+## Easy Flash (Pre-Built Release — Windows, macOS & Linux)
+
+Download the latest bundle from **[Releases](https://github.com/Funkelectric/osgo-custom-firmware/releases)** (`osgo-firmware-vX.Y.Z-win-mac-linux.zip` / `.tar.gz`):
 
 > [!CAUTION]
 > **Always disconnect the Eurorack power ribbon cable from the module before plugging in USB** to avoid back-powering the bus or damaging the Arduino Nano regulator.
+
+- **macOS / Linux:** Extract and run `./flash.sh` (auto-detects USB serial port, `avrdude`, and `57600` / `115200` baud).
+- **Windows 10/11:** Extract and double-click `flash.bat` (auto-detects `COM` port, `avrdude.exe` / offers `winget` install, and `57600` / `115200` baud).
+- **Zero-Install Web Browser (Win / Mac / Linux):** Serve the extracted folder (`python3 -m http.server 8000`) and open `http://localhost:8000/flash_web.html` in **Chrome / Edge / Brave** to flash over WebSerial.
+
+---
+
+## Build & Upload from Source (PlatformIO)
 
 ```bash
 # Build firmware (auto-increments version & date)
