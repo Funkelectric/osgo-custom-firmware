@@ -1,5 +1,6 @@
 #pragma once
 #include "../config.h"
+#include "../dsp/analyzers.h"
 #include "../dsp/fft_fixed.h"
 #include "../dsp/pitch.h"
 #include "../hal/adc_fast.h"
@@ -25,7 +26,11 @@ public:
                          bool held,
                          bool showHud);
 
-  static void renderQuickMenu(uint8_t selectedIdx);
+  static void renderClk(const ClkResult &res, uint8_t divIdx, bool held, bool showHud);
+
+  static void renderVu(const VuResult &res, bool held, bool showHud);
+
+  static void renderQuickMenu(uint8_t selectedIdx, uint8_t scrollTop);
 
   static void renderSettings(uint8_t selectedIdx, uint8_t scrollTop);
 

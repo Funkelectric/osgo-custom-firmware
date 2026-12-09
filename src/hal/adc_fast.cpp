@@ -144,6 +144,10 @@ uint32_t AdcFast::captureBurst(uint8_t *dst, uint16_t count, uint8_t adpsBits, u
   return t1 - t0;
 }
 
+uint8_t AdcFast::readFast8() {
+  return readSingle8(5);
+}
+
 uint8_t AdcFast::readOversampled8() {
   uint16_t sum = 0;
   for (uint8_t i = 0; i < 4; ++i) {

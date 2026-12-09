@@ -16,9 +16,13 @@ Pixel-accurate renders of the live firmware screens aligned to the `y = 0..15` y
 | :---: | :---: |
 | ![Chromatic Tuner](docs/screenshots/03_tuner.png) | ![FFT Spectrum](docs/screenshots/04_fft.png) |
 
-| 4. CV / LFO Roll (Strip Chart) | 5. Quick Mode Menu |
+| 4. CV / LFO Roll (Strip Chart) | 5. CLK / BPM (Clock & Gate) |
 | :---: | :---: |
-| ![CV Roll](docs/screenshots/05_roll.png) | ![Quick Mode Menu](docs/screenshots/06_menu.png) |
+| ![CV Roll](docs/screenshots/05_roll.png) | ![CLK BPM](docs/screenshots/07_clk.png) |
+
+| 6. VU / DYN (Gain-Staging & DC) | 7. Quick Mode Menu |
+| :---: | :---: |
+| ![VU DYN](docs/screenshots/08_vu.png) | ![Quick Mode Menu](docs/screenshots/06_menu.png) |
 
 ---
 
@@ -37,8 +41,12 @@ Pixel-accurate renders of the live firmware screens aligned to the `y = 0..15` y
    - 32 vertical bands with decaying floating peak-hold dots, selectable span (`20 kHz` / `10 kHz` / `5 kHz`), and live `PEAK: XXXHz` readout.
 4. **CV / LFO Roll (Strip Chart):**
    - 4× oversampled continuous right-to-left strip chart (`50ms/d` to `2.0s/d`) with live session timer and `MAX / MIN` voltage readout relative to resting zero.
-5. **Quick Mode Menu & Persistent Settings:**
-   - Compact pill menu for switching modes and configuring `HUD` (`AUTO`/`ALWAYS`/`FULL`), `TRIG EDGE` (`RISE`/`FALL`), `TRIG MODE` (`AUTO`/`NORM`), `OLED` (`SSD1306`/`SH1106`), `ADC REF` (`1.1V`/`5.0V`), `FLIP 180°`, and `ZERO TRIM` calibration.
+5. **CLK / BPM (Clock, Gate & Duty Analyzer):**
+   - High-rate `250 µs` edge polling catches narrow Eurorack triggers, displaying live BPM (`128.4 BPM`), period (`ms`), selectable divider/PPQN (`x1`, `/2`, `/4`, `24P`), scrolling gate timeline, pulse width (`PW`), and duty cycle (`%`).
+6. **VU / DYN (Gain-Staging & DC Bias Meter):**
+   - Logarithmic `-24 dB .. 0 dB` Peak + RMS bar meters with floating peak-hold tick, `CLIP!` rail latch, `Vpp`, and `DC` offset readout (`±X.XXV`).
+7. **Quick Mode Menu & Persistent Settings:**
+   - Scrollable pill menu for switching all 6 live modes and configuring `HUD` (`AUTO`/`ALWAYS`/`FULL`), `TRIG EDGE` (`RISE`/`FALL`), `TRIG MODE` (`AUTO`/`NORM`), `OLED` (`SSD1306`/`SH1106`), `ADC REF` (`1.1V`/`5.0V`), `FLIP 180°`, and `ZERO CAL`.
    - Saved in ATmega328P EEPROM via a **16-slot checksummed wear-leveling ring** with 3.5 s deferred writes.
 
 ---
@@ -67,7 +75,7 @@ Verified directly against the **OSGO v002 PCB Gerber files** (`Gerber_osgo_front
 | :--- | :--- | :--- | :--- |
 | **`SEL`** | **Short press** | Open Quick Mode Menu | Confirm mode / toggle setting |
 | **`SEL`** | **Long press** (`550 ms`) | Cycle HUD (`AUTO` → `ALWAYS` → `FULL`) | Exit straight back to live mode |
-| **`^` / `v`** | **Press / Hold** | Adjust timebase (`Scope` / `Roll`) or span (`FFT`) | Navigate items (with auto-repeat) |
+| **`^` / `v`** | **Press / Hold** | Adjust timebase (`Scope` / `Roll`), span (`FFT`), divider (`CLK`), or ref (`VU`) | Navigate items (with auto-repeat) |
 | **`HOLD`** | **Short press** | Freeze / unfreeze display (or cancel `ARM`) | Back / cancel |
 | **`HOLD`** | **Long press** (`550 ms`) | Arm **One-Shot Transient Capture** (`Scope` only) | — |
 
@@ -77,9 +85,9 @@ Verified directly against the **OSGO v002 PCB Gerber files** (`Gerber_osgo_front
 
 - **Zero `Wire.h` / `Adafruit_GFX` bloat:** Custom direct TWI driver (`800 kHz` with automatic `400 kHz` fallback) and direct `1024`-byte framebuffer save ~160 bytes of SRAM.
 - **Shared 256-byte DSP Union (`g_dsp`):** Scope, Tuner, FFT (`int8_t re[128] + im[128]`), and Roll share one 256-byte buffer.
-- **Memory Footprint (`nanoatmega328`, `v1.0.1`):**
-  - **SRAM:** `1533 / 2048` bytes (**74.9%**, leaving > 500 bytes free for stack; zero dynamic allocation)
-  - **Flash:** `23740 / 30720` bytes (**77.3%**)
+- **Memory Footprint (`nanoatmega328`, `v1.0.3`):**
+  - **SRAM:** `1475 / 2048` bytes (**72.0%**, leaving `573` bytes free for stack; zero dynamic allocation)
+  - **Flash:** `26266 / 30720` bytes (**85.5%**)
 - **Auto-Versioning:** [scripts/bump_version.py](scripts/bump_version.py) increments the patch version in [version.txt](version.txt) on every PlatformIO build and writes `FW_VERSION_STR` and `FW_BUILD_DATE` (`DD/MM/YYYY`) into `src/build_info.h`.
 
 ```text
@@ -91,7 +99,7 @@ osgo-custom-firmware/
 │   ├── main.cpp                # State machine, 4-button UX & mode loop
 │   ├── config.h                # Hardware pinout, calibration constants & SharedDspBuffer
 │   ├── hal/                    # adc_fast, buttons, storage (16-slot EEPROM ring)
-│   ├── dsp/                    # pitch (AMDF + parabolic interp), fft_fixed (128-pt)
+│   ├── dsp/                    # pitch (AMDF), fft_fixed (128-pt), analyzers (CLK/VU)
 │   └── ui/                     # display (TWI 800kHz + DisplayDriver), widgets, screens, sarmiento_logo
 └── docs/
     ├── social_preview.png      # GitHub social preview banner (1280x640)

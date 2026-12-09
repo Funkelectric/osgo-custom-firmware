@@ -20,23 +20,30 @@ const char STR_SCOPE[]     PROGMEM = "SCOPE";
 const char STR_TUNER[]     PROGMEM = "TUNER";
 const char STR_FFT[]       PROGMEM = "FFT";
 const char STR_CV_ROLL[]   PROGMEM = "CV ROLL";
+const char STR_CLK_BPM[]   PROGMEM = "CLK/BPM";
+const char STR_VU_DYN[]    PROGMEM = "VU/DYN";
 const char STR_SEL_MODE[]  PROGMEM = "SELECT MODE";
 const char STR_SETTINGS[]  PROGMEM = "SETTINGS";
 const char STR_HOLD[]      PROGMEM = "HOLD";
 const char STR_ARM[]       PROGMEM = "ARM";
 const char STR_TRIG[]      PROGMEM = "TRIG";
+const char STR_PULSE[]     PROGMEM = "PULSE";
 const char STR_BARS[]      PROGMEM = "BARS";
 const char STR_LOCKED[]    PROGMEM = "LOCKED";
 const char STR_IN[]        PROGMEM = "IN";
+const char STR_CLIP[]      PROGMEM = "CLIP!";
+const char STR_OK[]        PROGMEM = "OK";
 
 const char MENU_0[] PROGMEM = "AUDIO SCOPE";
 const char MENU_1[] PROGMEM = "CHROMATIC TUNER";
 const char MENU_2[] PROGMEM = "FFT SPECTRUM";
 const char MENU_3[] PROGMEM = "CV ROLL";
-const char MENU_4[] PROGMEM = "SETTINGS";
+const char MENU_4[] PROGMEM = "CLK / BPM";
+const char MENU_5[] PROGMEM = "VU / DYN METER";
+const char MENU_6[] PROGMEM = "SETTINGS";
 
-const char *const MENU_ITEMS[5] PROGMEM = {
-  MENU_0, MENU_1, MENU_2, MENU_3, MENU_4
+const char *const MENU_ITEMS[7] PROGMEM = {
+  MENU_0, MENU_1, MENU_2, MENU_3, MENU_4, MENU_5, MENU_6
 };
 
 const char ROLL_0[] PROGMEM = "50ms/d";
@@ -81,6 +88,13 @@ char *appendSigned(char *dst, int16_t v, bool alwaysPlus) {
   return appendULong(dst, (uint16_t)v);
 }
 
+void formatTenths(uint16_t tenths, char *out) {
+  char *p = appendULong(out, tenths / 10U);
+  *p++ = '.';
+  *p++ = (char)('0' + (tenths % 10U));
+  *p = '\0';
+}
+
 void formatVoltsTenths(int16_t tenths, char *out, bool showPlus) {
   uint8_t pos = 0;
   if (tenths < 0) {
@@ -99,11 +113,16 @@ void formatVoltsTenths(int16_t tenths, char *out, bool showPlus) {
   out[pos] = '\0';
 }
 
-int16_t adcDeltaToTenthsV(int16_t delta) {
+// Convert ADC8 delta to millivolts * 100
+int32_t adcDeltaToMvX100(int16_t delta) {
   uint32_t mvPerStepX100 = (g_cfg.adcRef == ADC_REF_1V1)
                              ? MV_PER_STEP_1V1_X100
                              : MV_PER_STEP_5V0_X100;
-  int32_t mvX100 = (int32_t)delta * (int32_t)mvPerStepX100;
+  return (int32_t)delta * (int32_t)mvPerStepX100;
+}
+
+int16_t adcDeltaToTenthsV(int16_t delta) {
+  int32_t mvX100 = adcDeltaToMvX100(delta);
   if (mvX100 >= 0) return (int16_t)((mvX100 + 5000L) / 10000L);
   return (int16_t)((mvX100 - 5000L) / 10000L);
 }
@@ -124,6 +143,25 @@ void formatFreqShort(float hz, char *out) {
     *p++ = 'k';
     *p = '\0';
   }
+}
+
+void drawMenuRow(uint8_t rowIdx, const char *label, bool fromProgmem, bool selected) {
+  int16_t y = 17 + (int16_t)rowIdx * 9;
+  if (selected) {
+    g_display.fillRoundRect(0, y, 121, 9, COL_WHITE);
+    Widgets::drawDot(4, y + 3, true, COL_BLACK);
+    if (fromProgmem) Widgets::drawText5x7_P(10, y + 1, label, COL_BLACK);
+    else             Widgets::drawText5x7(10, y + 1, label, COL_BLACK);
+  } else {
+    if (fromProgmem) Widgets::drawText5x7_P(10, y + 1, label, COL_WHITE);
+    else             Widgets::drawText5x7(10, y + 1, label, COL_WHITE);
+  }
+}
+
+void drawMenuScrollbar(uint8_t selectedIdx, uint8_t totalItems) {
+  g_display.drawVLine(125, 17, 45, COL_WHITE);
+  int16_t thumbY = 17 + ((int16_t)selectedIdx * 34) / (totalItems - 1);
+  g_display.fillRect(124, thumbY, 3, 11, COL_WHITE);
 }
 } // namespace
 
@@ -200,14 +238,12 @@ void Screens::renderScope(const ScopeCaptureResult &cap,
                           bool showHud) {
   g_display.clear();
 
-  // Keep waveform strictly inside the Blue Zone (y = 17..62) so it never splits into yellow
   const bool hudVis = (showHud || held || oneShotArmed);
   const uint8_t yTop = BLUE_TOP;
   const uint8_t yBot = hudVis ? 51 : 62;
   const uint8_t yMid = (uint8_t)((yTop + yBot) >> 1);
   const uint8_t plotH = (uint8_t)(yBot - yTop);
 
-  // Center dotted reference line
   g_display.drawDottedHLine(0, yMid, OLED_WIDTH, 4);
 
   uint8_t minV = cap.minVal;
@@ -247,7 +283,6 @@ void Screens::renderScope(const ScopeCaptureResult &cap,
     return;
   }
 
-  // Yellow Header Zone (y = 0..11)
   Widgets::drawPillFilled_P(0, 1, STR_SCOPE);
 
   char tb[8];
@@ -274,7 +309,6 @@ void Screens::renderScope(const ScopeCaptureResult &cap,
     Widgets::drawDot(bx + w - 6, 5, cap.triggered, COL_WHITE);
   }
 
-  // Bottom Blue HUD Pills (y = 53..63)
   char buf[16];
   char vStr[8];
   int16_t vppTenths = adcDeltaToTenthsV((int16_t)span);
@@ -303,7 +337,6 @@ void Screens::renderScope(const ScopeCaptureResult &cap,
 void Screens::renderTuner(const TunerResult &res, bool held) {
   g_display.clear();
 
-  // Yellow Header Zone (y = 1..11)
   Widgets::drawPillFilled_P(0, 1, STR_TUNER);
 
   if (held) {
@@ -314,12 +347,10 @@ void Screens::renderTuner(const TunerResult &res, bool held) {
     Widgets::drawPillOutlineRight_P(OLED_WIDTH, 1, PSTR("--"));
   }
 
-  // Blue Zone (y = 17..63): Big Note (y = 17..34)
   char noNote[3];
   strcpy_P(noNote, PSTR("--"));
   Widgets::drawBigNote(52, 17, res.note.valid ? res.note.name : noNote, COL_WHITE);
 
-  // Cents readout on right of big note (y = 19..32)
   if (res.note.valid) {
     char cBuf[6];
     appendSigned(cBuf, res.note.cents, res.note.cents > 0);
@@ -329,7 +360,6 @@ void Screens::renderTuner(const TunerResult &res, bool held) {
     Widgets::drawCentGlyph(cx + cw, 21, COL_WHITE);
   }
 
-  // Horizontal tuning bar (y = 37..44)
   g_display.drawHLine(14, 40, 101, COL_WHITE);
   for (int16_t tx = 14; tx <= 114; tx += 10) {
     int16_t h = (tx == 64) ? 7 : 3;
@@ -345,12 +375,10 @@ void Screens::renderTuner(const TunerResult &res, bool held) {
     g_display.drawVLine(nx, 37, 7, COL_BLACK);
   }
 
-  // Scale labels -50, 0, +50 (y = 45..51)
   Widgets::drawText5x7_P(8, 45, PSTR("-50"), COL_WHITE);
   Widgets::drawText5x7_P(62, 45, PSTR("0"), COL_WHITE);
   Widgets::drawText5x7_P(103, 45, PSTR("+50"), COL_WHITE);
 
-  // Bottom frequency readout (y = 55) + LOCKED pill (y = 53..63)
   char fBuf[14];
   if (res.note.valid && res.freqHz >= 20.0f) {
     uint32_t tenths = (uint32_t)(res.freqHz * 10.0f + 0.5f);
@@ -377,9 +405,8 @@ void Screens::renderFft(const FftResult &res, uint8_t spanIdx, bool held, bool s
   g_display.clear();
 
   const bool hudVis = (showHud || held);
-  // Keep all 32 bars + peak dots cleanly in the Blue Zone (y >= 17)
   const uint8_t baseLineY = 54;
-  const uint8_t maxBarH = hudVis ? 29 : 36; // max top y = 25 (below PEAK text) or 18
+  const uint8_t maxBarH = hudVis ? 29 : 36;
   const uint8_t minPeakY = hudVis ? 25 : 17;
 
   for (uint8_t b = 0; b < FFT_BANDS; ++b) {
@@ -407,7 +434,6 @@ void Screens::renderFft(const FftResult &res, uint8_t spanIdx, bool held, bool s
   Widgets::drawText5x7_P(OLED_WIDTH - mw, 57, maxLabelP, COL_WHITE);
 
   if (hudVis) {
-    // Yellow Header Zone (y = 1..11)
     Widgets::drawPillFilled_P(0, 1, STR_FFT);
 
     char spanStr[8];
@@ -422,7 +448,6 @@ void Screens::renderFft(const FftResult &res, uint8_t spanIdx, bool held, bool s
       Widgets::drawPillOutlineRight(OLED_WIDTH - bw - 2, 1, spanStr);
     }
 
-    // Blue Sub-header PEAK readout (y = 17..23, safely below y=15 yellow split!)
     char pkBuf[16];
     if (res.peakHz > 0) {
       strcpy_P(pkBuf, PSTR("PEAK:"));
@@ -480,7 +505,6 @@ void Screens::renderRoll(uint8_t validSamples,
     return;
   }
 
-  // Yellow Header Zone (y = 1..11)
   Widgets::drawPillFilled_P(0, 1, STR_CV_ROLL);
 
   char rLbl[8];
@@ -491,7 +515,6 @@ void Screens::renderRoll(uint8_t validSamples,
     Widgets::drawPillFilled_P(OLED_WIDTH - rw - 2 - hw, 1, STR_HOLD);
   }
 
-  // Bottom Blue HUD Pills (y = 53..63)
   char tBuf[8];
   uint16_t mins = (uint16_t)((elapsedSec / 60UL) % 100UL);
   uint8_t secs = (uint8_t)(elapsedSec % 60UL);
@@ -520,35 +543,191 @@ void Screens::renderRoll(uint8_t validSamples,
   g_display.flush();
 }
 
-void Screens::renderQuickMenu(uint8_t selectedIdx) {
+void Screens::renderClk(const ClkResult &res, uint8_t divIdx, bool held, bool showHud) {
   g_display.clear();
-  // Yellow Header Zone (y = 1..11)
-  Widgets::drawPillFilled_P(0, 1, STR_SEL_MODE);
 
-  // Blue List Zone (y = 17..61, 5 rows x 9px = 45px, completely inside blue zone)
-  for (uint8_t i = 0; i < 5; ++i) {
-    int16_t y = 17 + (int16_t)i * 9;
-    const char *labelP = (const char *)pgm_read_ptr(&MENU_ITEMS[i]);
-    if (i == selectedIdx) {
-      g_display.fillRoundRect(0, y, 121, 9, COL_WHITE);
-      Widgets::drawDot(4, y + 3, true, COL_BLACK);
-      Widgets::drawText5x7_P(10, y + 1, labelP, COL_BLACK);
-    } else {
-      Widgets::drawText5x7_P(10, y + 1, labelP, COL_WHITE);
-    }
+  // Yellow Header Zone (y = 1..11)
+  Widgets::drawPillFilled_P(0, 1, STR_CLK_BPM);
+
+  char dLbl[6];
+  Analyzers::getClkDivLabel(divIdx, dLbl, sizeof(dLbl));
+  int16_t dw = Widgets::drawPillOutlineRight(OLED_WIDTH, 1, dLbl);
+
+  if (held) {
+    int16_t hw = Widgets::textWidth5x7_P(STR_HOLD) + 6;
+    Widgets::drawPillFilled_P(OLED_WIDTH - dw - 2 - hw, 1, STR_HOLD);
+  } else {
+    int16_t pw = Widgets::textWidth5x7_P(STR_PULSE) + 12;
+    int16_t bx = OLED_WIDTH - dw - 2 - pw;
+    g_display.fillRoundRect(bx, 1, pw, 11, COL_BLACK);
+    g_display.drawRoundRect(bx, 1, pw, 11, COL_WHITE);
+    Widgets::drawText5x7_P(bx + 3, 3, STR_PULSE, COL_WHITE);
+    Widgets::drawDot(bx + pw - 6, 5, res.pulseHigh, COL_WHITE);
   }
 
-  // Subtle vertical scrollbar on far right inside Blue Zone
-  g_display.drawVLine(125, 17, 45, COL_WHITE);
-  int16_t thumbY = 17 + (int16_t)selectedIdx * 8;
-  g_display.fillRect(124, thumbY, 3, 13, COL_WHITE);
+  // Blue Viewport: Large BPM readout (y = 19..32) + Period pill
+  char bpmBuf[8];
+  if (res.hasSignal && res.bpmX10 > 0) {
+    formatTenths(res.bpmX10, bpmBuf);
+  } else {
+    strcpy_P(bpmBuf, PSTR("---.-"));
+  }
+  Widgets::drawText10x14(6, 19, bpmBuf, COL_WHITE);
+  Widgets::drawText5x7_P(70, 24, PSTR("BPM"), COL_WHITE);
+
+  char perBuf[10];
+  if (res.hasSignal && res.periodMs > 0) {
+    char *p = appendULong(perBuf, res.periodMs);
+    strcpy_P(p, PSTR("ms"));
+  } else {
+    strcpy_P(perBuf, PSTR("---ms"));
+  }
+  Widgets::drawPillOutlineRight(OLED_WIDTH, 19, perBuf);
+
+  // Live scrolling gate/trigger timeline (y = 36..50)
+  g_display.drawRoundRect(0, 36, OLED_WIDTH, 15, COL_WHITE);
+  uint8_t prevY = 48;
+  for (uint8_t x = 2; x < OLED_WIDTH - 2; ++x) {
+    uint8_t y = (g_dsp.wave[x] != 0) ? 39 : 48;
+    if (x == 2) g_display.setPixel(x, y, COL_WHITE);
+    else        g_display.drawVSegment(x, prevY, y, COL_WHITE);
+    prevY = y;
+  }
+
+  if (!showHud && !held) {
+    g_display.flush();
+    return;
+  }
+
+  // Bottom Blue HUD Pills (y = 53..63)
+  char pwBuf[14];
+  strcpy_P(pwBuf, PSTR("PW:"));
+  if (res.hasSignal && res.pwMsX10 > 0) {
+    char num[8];
+    formatTenths(res.pwMsX10, num);
+    strcat(pwBuf, num);
+    strcat_P(pwBuf, PSTR("ms"));
+  } else {
+    strcat_P(pwBuf, PSTR("--.-"));
+  }
+  Widgets::drawPillOutline(0, 53, pwBuf);
+
+  char dutyBuf[12];
+  strcpy_P(dutyBuf, PSTR("DUTY:"));
+  if (res.hasSignal) {
+    char *p = appendULong(dutyBuf + 5, res.dutyPct);
+    *p++ = '%';
+    *p = '\0';
+  } else {
+    strcat_P(dutyBuf, PSTR("--%"));
+  }
+  Widgets::drawPillOutlineRight(OLED_WIDTH, 53, dutyBuf);
+
+  g_display.flush();
+}
+
+void Screens::renderVu(const VuResult &res, bool held, bool showHud) {
+  g_display.clear();
+
+  // Yellow Header Zone (y = 1..11)
+  Widgets::drawPillFilled_P(0, 1, STR_VU_DYN);
+
+  const char *refP = (g_cfg.adcRef == ADC_REF_1V1) ? PSTR("1.1V") : PSTR("5.0V");
+  int16_t rw = Widgets::drawPillOutlineRight_P(OLED_WIDTH, 1, refP);
+
+  if (held) {
+    int16_t hw = Widgets::textWidth5x7_P(STR_HOLD) + 6;
+    Widgets::drawPillFilled_P(OLED_WIDTH - rw - 2 - hw, 1, STR_HOLD);
+  } else if (res.clipped) {
+    int16_t cw = Widgets::textWidth5x7_P(STR_CLIP) + 6;
+    Widgets::drawPillFilled_P(OLED_WIDTH - rw - 2 - cw, 1, STR_CLIP);
+  } else {
+    Widgets::drawPillOutlineRight_P(OLED_WIDTH - rw - 2, 1, STR_OK);
+  }
+
+  // Blue Viewport: M3-inspired concentric capsule meters
+  Widgets::drawText5x7_P(0, 18, PSTR("PK"), COL_WHITE);
+  g_display.drawRoundRect(16, 17, 112, 9, COL_WHITE);
+  if (res.peakBar > 0) {
+    g_display.fillRect(18, 19, res.peakBar, 5, COL_WHITE);
+  }
+  if (res.peakHoldBar > 1) {
+    g_display.drawVLine(18 + res.peakHoldBar, 18, 7, COL_WHITE);
+  }
+
+  Widgets::drawText5x7_P(0, 29, PSTR("RMS"), COL_WHITE);
+  g_display.drawRoundRect(22, 28, 106, 9, COL_WHITE);
+  if (res.rmsBar > 0) {
+    g_display.fillRect(24, 30, res.rmsBar, 5, COL_WHITE);
+  }
+
+  // dB Scale Axis (y = 39..49)
+  g_display.drawHLine(16, 39, 112, COL_WHITE);
+  g_display.drawVLine(16, 39, 3, COL_WHITE);
+  g_display.drawVLine(44, 39, 2, COL_WHITE);
+  g_display.drawVLine(72, 39, 3, COL_WHITE);
+  g_display.drawVLine(100, 39, 2, COL_WHITE);
+  g_display.drawVLine(127, 39, 3, COL_WHITE);
+  Widgets::drawText5x7_P(14, 43, PSTR("-24"), COL_WHITE);
+  Widgets::drawText5x7_P(66, 43, PSTR("-6"), COL_WHITE);
+  Widgets::drawText5x7_P(110, 43, PSTR("0dB"), COL_WHITE);
+
+  if (!showHud && !held) {
+    g_display.flush();
+    return;
+  }
+
+  // Bottom Blue HUD Pills: Vpp + DC Offset in hundredths of a Volt
+  char vppBuf[14];
+  char vStr[8];
+  int16_t vppTenths = adcDeltaToTenthsV((int16_t)res.spanAdc);
+  formatVoltsTenths(vppTenths, vStr, false);
+  strcpy_P(vppBuf, PSTR("Vpp:"));
+  strcat(vppBuf, vStr);
+  Widgets::drawPillOutline(0, 53, vppBuf);
+
+  int32_t mvX100 = adcDeltaToMvX100(res.dcDeltaAdc);
+  int16_t centiV = (int16_t)((mvX100 >= 0 ? (mvX100 + 500L) : (mvX100 - 500L)) / 1000L);
+  char dcBuf[14];
+  strcpy_P(dcBuf, PSTR("DC:"));
+  char *p = dcBuf + 3;
+  if (centiV < 0) {
+    *p++ = '-';
+    centiV = -centiV;
+  } else {
+    *p++ = '+';
+  }
+  uint16_t ucv = (uint16_t)centiV;
+  p = appendULong(p, ucv / 100U);
+  *p++ = '.';
+  p = appendTwoDigits(p, ucv % 100U);
+  *p++ = 'V';
+  *p = '\0';
+  Widgets::drawPillOutlineRight(OLED_WIDTH, 53, dcBuf);
+
+  g_display.flush();
+}
+
+void Screens::renderQuickMenu(uint8_t selectedIdx, uint8_t scrollTop) {
+  g_display.clear();
+  Widgets::drawPillFilled_P(0, 1, STR_SEL_MODE);
+
+  constexpr uint8_t TOTAL_ITEMS = 7;
+  constexpr uint8_t VISIBLE_ROWS = 5;
+
+  for (uint8_t r = 0; r < VISIBLE_ROWS; ++r) {
+    uint8_t idx = (uint8_t)(scrollTop + r);
+    if (idx >= TOTAL_ITEMS) break;
+    const char *labelP = (const char *)pgm_read_ptr(&MENU_ITEMS[idx]);
+    drawMenuRow(r, labelP, true, idx == selectedIdx);
+  }
+  drawMenuScrollbar(selectedIdx, TOTAL_ITEMS);
 
   g_display.flush();
 }
 
 void Screens::renderSettings(uint8_t selectedIdx, uint8_t scrollTop) {
   g_display.clear();
-  // Yellow Header Zone (y = 1..11)
   Widgets::drawPillFilled_P(0, 1, STR_SETTINGS);
 
   constexpr uint8_t TOTAL_ITEMS = 8;
@@ -586,8 +765,8 @@ void Screens::renderSettings(uint8_t selectedIdx, uint8_t scrollTop) {
         strcat_P(rowBuf, g_cfg.flipScreen ? PSTR("ON") : PSTR("OFF"));
         break;
       case 6:
-        strcpy_P(rowBuf, PSTR("ZERO TRIM: "));
-        appendSigned(rowBuf + 11, g_cfg.zeroOffset, true);
+        strcpy_P(rowBuf, PSTR("ZERO CAL: "));
+        appendSigned(rowBuf + 10, g_cfg.zeroOffset, true);
         break;
       case 7:
       default:
@@ -595,19 +774,9 @@ void Screens::renderSettings(uint8_t selectedIdx, uint8_t scrollTop) {
         break;
     }
 
-    int16_t y = 17 + (int16_t)r * 9;
-    if (idx == selectedIdx) {
-      g_display.fillRoundRect(0, y, 121, 9, COL_WHITE);
-      Widgets::drawDot(4, y + 3, true, COL_BLACK);
-      Widgets::drawText5x7(10, y + 1, rowBuf, COL_BLACK);
-    } else {
-      Widgets::drawText5x7(10, y + 1, rowBuf, COL_WHITE);
-    }
+    drawMenuRow(r, rowBuf, false, idx == selectedIdx);
   }
-
-  g_display.drawVLine(125, 17, 45, COL_WHITE);
-  int16_t thumbY = 17 + ((int16_t)selectedIdx * 34) / (TOTAL_ITEMS - 1);
-  g_display.fillRect(124, thumbY, 3, 11, COL_WHITE);
+  drawMenuScrollbar(selectedIdx, TOTAL_ITEMS);
 
   g_display.flush();
 }

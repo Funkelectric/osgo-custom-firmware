@@ -60,12 +60,14 @@
 #define FFT_BANDS    32
 
 enum AppMode : uint8_t {
-  MODE_SCOPE = 0,
-  MODE_TUNER = 1,
-  MODE_FFT   = 2,
-  MODE_ROLL  = 3,
-  MODE_MENU  = 4,
-  MODE_SETTINGS = 5
+  MODE_SCOPE    = 0,
+  MODE_TUNER    = 1,
+  MODE_FFT      = 2,
+  MODE_ROLL     = 3,
+  MODE_CLK      = 4,
+  MODE_VU       = 5,
+  MODE_MENU     = 6,
+  MODE_SETTINGS = 7
 };
 
 enum HudMode : uint8_t {
@@ -90,10 +92,11 @@ enum TrigMode : uint8_t {
 };
 
 struct AppSettings {
-  uint8_t mode;          // AppMode (0..3 persisted; menu not persisted)
+  uint8_t mode;          // AppMode (0..5 persisted; menu not persisted)
   uint8_t scopeTimeIdx;  // 0..7
   uint8_t rollTimeIdx;   // 0..5
   uint8_t fftSpanIdx;    // 0..2 (20kHz, 9.6kHz, 4.8kHz)
+  uint8_t clkDivIdx;     // 0..3 (x1, /2, /4, 24PPQ)
   uint8_t hudMode;       // HudMode
   uint8_t trigFalling;   // 0 = Rising, 1 = Falling
   uint8_t trigMode;      // TrigMode (Auto / Normal)

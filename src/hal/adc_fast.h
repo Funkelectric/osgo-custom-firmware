@@ -31,6 +31,9 @@ public:
   // Raw burst capture for Tuner / FFT; returns exact elapsed microseconds
   static uint32_t captureBurst(uint8_t *dst, uint16_t count, uint8_t adpsBits, uint16_t intervalUs);
 
+  // Fast single 8-bit reading (~26 us) for high-rate edge polling
+  static uint8_t readFast8();
+
   // Oversampled 8-bit single reading (4x average) for CV / LFO Roll mode
   static uint8_t readOversampled8();
 };

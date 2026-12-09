@@ -1,4 +1,5 @@
 #include "config.h"
+#include "dsp/analyzers.h"
 #include "dsp/fft_fixed.h"
 #include "dsp/pitch.h"
 #include "hal/adc_fast.h"
@@ -13,6 +14,10 @@ uint8_t g_aux32[FFT_BANDS];
 AppSettings g_cfg;
 
 namespace {
+constexpr uint8_t MENU_TOTAL_ITEMS   = 7;
+constexpr uint8_t SETTINGS_ITEMS     = 8;
+constexpr uint8_t LIST_VISIBLE_ROWS  = 5;
+
 AppMode s_uiState = MODE_SCOPE;
 AppMode s_prevLiveMode = MODE_SCOPE;
 
@@ -20,14 +25,21 @@ bool s_held = false;
 bool s_oneShotArmed = false;
 
 uint8_t s_menuIdx = 0;
+uint8_t s_menuScroll = 0;
 uint8_t s_settingsIdx = 0;
 uint8_t s_settingsScroll = 0;
 
-// Cached live results for frozen HOLD rendering
-ScopeCaptureResult s_lastScopeCap{};
-float              s_lastScopeFreq = 0.0f;
-TunerResult        s_lastTuner{};
-FftResult          s_lastFft{};
+// Shared per-mode result cache (reduces static SRAM across mutually exclusive modes)
+union ModeCache {
+  struct {
+    ScopeCaptureResult cap;
+    float freq;
+  } scope;
+  TunerResult tuner;
+  FftResult   fft;
+  ClkResult   clk;
+  VuResult    vu;
+} s_cache;
 
 // CV Roll state
 uint8_t  s_rollValid = 0;
@@ -40,8 +52,22 @@ bool isHudVisible() {
   return (millis() - Buttons::lastActivityMs()) < HUD_AUTOHIDE_MS;
 }
 
+void updateListNavigation(uint8_t &idx, uint8_t &scroll, uint8_t totalItems, ButtonEvent eUp, ButtonEvent eDown) {
+  if (eUp == EVT_CLICK || eUp == EVT_REPEAT) {
+    idx = (idx == 0) ? (uint8_t)(totalItems - 1) : (uint8_t)(idx - 1);
+  }
+  if (eDown == EVT_CLICK || eDown == EVT_REPEAT) {
+    idx = (uint8_t)((idx + 1) % totalItems);
+  }
+  if (idx < scroll) {
+    scroll = idx;
+  } else if (idx >= scroll + LIST_VISIBLE_ROWS) {
+    scroll = (uint8_t)(idx - LIST_VISIBLE_ROWS + 1);
+  }
+}
+
 void enterLiveMode(AppMode m) {
-  if (m > MODE_ROLL) m = MODE_SCOPE;
+  if (m > MODE_VU) m = MODE_SCOPE;
   g_cfg.mode = (uint8_t)m;
   s_prevLiveMode = m;
   s_uiState = m;
@@ -49,18 +75,27 @@ void enterLiveMode(AppMode m) {
   s_oneShotArmed = false;
   Buttons::touchActivity();
 
-  if (m == MODE_TUNER) {
+  if (m == MODE_SCOPE) {
+    s_cache.scope.cap = ScopeCaptureResult{};
+    s_cache.scope.freq = 0.0f;
+  } else if (m == MODE_TUNER) {
     Pitch::resetTunerState();
-    s_lastTuner = TunerResult{};
+    s_cache.tuner = TunerResult{};
   } else if (m == MODE_FFT) {
     FftFixed::resetPeaks();
-    s_lastFft = FftResult{};
+    s_cache.fft = FftResult{};
   } else if (m == MODE_ROLL) {
     uint8_t v = AdcFast::readOversampled8();
     for (uint8_t i = 0; i < OLED_WIDTH; ++i) g_dsp.wave[i] = v;
     s_rollValid = 1;
     s_rollLastSampleMs = millis();
     s_rollStartMs = millis();
+  } else if (m == MODE_CLK) {
+    Analyzers::resetClk();
+    s_cache.clk = ClkResult{};
+  } else if (m == MODE_VU) {
+    Analyzers::resetVu();
+    s_cache.vu = VuResult{};
   }
 }
 
@@ -70,15 +105,10 @@ void handleMenuButtons() {
   ButtonEvent eSel  = Buttons::takeEvent(BTN_SEL);
   ButtonEvent eHold = Buttons::takeEvent(BTN_HOLD);
 
-  if (eUp == EVT_CLICK || eUp == EVT_REPEAT) {
-    s_menuIdx = (s_menuIdx == 0) ? 4 : (uint8_t)(s_menuIdx - 1);
-  }
-  if (eDown == EVT_CLICK || eDown == EVT_REPEAT) {
-    s_menuIdx = (uint8_t)((s_menuIdx + 1) % 5);
-  }
+  updateListNavigation(s_menuIdx, s_menuScroll, MENU_TOTAL_ITEMS, eUp, eDown);
 
   if (eSel == EVT_CLICK) {
-    if (s_menuIdx < 4) {
+    if (s_menuIdx < 6) {
       enterLiveMode((AppMode)s_menuIdx);
       Storage::markDirty();
     } else {
@@ -116,7 +146,6 @@ void applySettingsItem(uint8_t idx) {
       g_display.setFlip(g_cfg.flipScreen != 0);
       break;
     case 6: {
-      // Auto-zero calibration against current resting ADC input
       uint8_t v = AdcFast::readOversampled8();
       int16_t nom = (g_cfg.adcRef == ADC_REF_1V1) ? 95 : 21;
       int16_t diff = (int16_t)v - nom;
@@ -140,21 +169,7 @@ void handleSettingsButtons() {
   ButtonEvent eSel  = Buttons::takeEvent(BTN_SEL);
   ButtonEvent eHold = Buttons::takeEvent(BTN_HOLD);
 
-  constexpr uint8_t TOTAL = 8;
-  constexpr uint8_t VIS = 5;
-
-  if (eUp == EVT_CLICK || eUp == EVT_REPEAT) {
-    s_settingsIdx = (s_settingsIdx == 0) ? (TOTAL - 1) : (uint8_t)(s_settingsIdx - 1);
-  }
-  if (eDown == EVT_CLICK || eDown == EVT_REPEAT) {
-    s_settingsIdx = (uint8_t)((s_settingsIdx + 1) % TOTAL);
-  }
-
-  if (s_settingsIdx < s_settingsScroll) {
-    s_settingsScroll = s_settingsIdx;
-  } else if (s_settingsIdx >= s_settingsScroll + VIS) {
-    s_settingsScroll = (uint8_t)(s_settingsIdx - VIS + 1);
-  }
+  updateListNavigation(s_settingsIdx, s_settingsScroll, SETTINGS_ITEMS, eUp, eDown);
 
   if (eSel == EVT_CLICK) {
     applySettingsItem(s_settingsIdx);
@@ -176,6 +191,9 @@ void handleLiveButtons() {
 
   if (eSel == EVT_CLICK) {
     s_menuIdx = (uint8_t)s_prevLiveMode;
+    s_menuScroll = (s_menuIdx >= LIST_VISIBLE_ROWS)
+                     ? (uint8_t)(s_menuIdx - LIST_VISIBLE_ROWS + 1)
+                     : 0;
     s_uiState = MODE_MENU;
     return;
   }
@@ -191,6 +209,9 @@ void handleLiveButtons() {
       s_held = false;
     } else {
       s_held = !s_held;
+      if (s_uiState == MODE_VU && !s_held) {
+        Analyzers::clearVuClip();
+      }
     }
     Buttons::touchActivity();
   } else if (eHold == EVT_LONG && s_uiState == MODE_SCOPE) {
@@ -216,6 +237,15 @@ void handleLiveButtons() {
     } else if (s_uiState == MODE_ROLL) {
       if (up && g_cfg.rollTimeIdx > 0) g_cfg.rollTimeIdx--;
       if (dn && g_cfg.rollTimeIdx < 5) g_cfg.rollTimeIdx++;
+      Storage::markDirty();
+    } else if (s_uiState == MODE_CLK) {
+      if (up && g_cfg.clkDivIdx > 0) g_cfg.clkDivIdx--;
+      if (dn && g_cfg.clkDivIdx < 3) g_cfg.clkDivIdx++;
+      Storage::markDirty();
+    } else if (s_uiState == MODE_VU) {
+      g_cfg.adcRef = (g_cfg.adcRef == ADC_REF_1V1) ? ADC_REF_5V0 : ADC_REF_1V1;
+      AdcFast::setReference((AdcRefMode)g_cfg.adcRef);
+      Analyzers::resetVu();
       Storage::markDirty();
     }
     Buttons::touchActivity();
@@ -248,7 +278,7 @@ void loop() {
   if (s_uiState == MODE_MENU) {
     handleMenuButtons();
     if (s_uiState == MODE_MENU) {
-      Screens::renderQuickMenu(s_menuIdx);
+      Screens::renderQuickMenu(s_menuIdx, s_menuScroll);
       delay(20);
     }
     return;
@@ -273,8 +303,8 @@ void loop() {
       if (s_oneShotArmed) {
         ScopeCaptureResult cap{};
         if (AdcFast::pollOneShot(g_cfg.scopeTimeIdx, g_cfg.trigFalling != 0, cap)) {
-          s_lastScopeCap = cap;
-          s_lastScopeFreq = Pitch::estimateScopeFreq(g_dsp.wave, cap.sampleCount, cap.totalUs);
+          s_cache.scope.cap = cap;
+          s_cache.scope.freq = Pitch::estimateScopeFreq(g_dsp.wave, cap.sampleCount, cap.totalUs);
           s_oneShotArmed = false;
           s_held = true;
           digitalWrite(PIN_LED, HIGH);
@@ -287,13 +317,13 @@ void loop() {
             g_cfg.trigMode == TRIG_NORMAL);
         digitalWrite(PIN_LED, LOW);
         if (!cap.aborted) {
-          s_lastScopeCap = cap;
-          s_lastScopeFreq = Pitch::estimateScopeFreq(g_dsp.wave, cap.sampleCount, cap.totalUs);
+          s_cache.scope.cap = cap;
+          s_cache.scope.freq = Pitch::estimateScopeFreq(g_dsp.wave, cap.sampleCount, cap.totalUs);
         }
       } else {
         digitalWrite(PIN_LED, LOW);
       }
-      Screens::renderScope(s_lastScopeCap, s_lastScopeFreq, s_held, s_oneShotArmed, hud);
+      Screens::renderScope(s_cache.scope.cap, s_cache.scope.freq, s_held, s_oneShotArmed, hud);
       break;
     }
 
@@ -301,11 +331,11 @@ void loop() {
       if (!s_held) {
         TunerResult tr = Pitch::analyzeTuner();
         if (!Buttons::anyRawPressed()) {
-          s_lastTuner = tr;
+          s_cache.tuner = tr;
         }
       }
-      digitalWrite(PIN_LED, s_lastTuner.locked ? HIGH : LOW);
-      Screens::renderTuner(s_lastTuner, s_held);
+      digitalWrite(PIN_LED, s_cache.tuner.locked ? HIGH : LOW);
+      Screens::renderTuner(s_cache.tuner, s_held);
       break;
     }
 
@@ -313,10 +343,10 @@ void loop() {
       if (!s_held) {
         FftResult fr = FftFixed::analyze(g_cfg.fftSpanIdx);
         if (!Buttons::anyRawPressed()) {
-          s_lastFft = fr;
+          s_cache.fft = fr;
         }
       }
-      Screens::renderFft(s_lastFft, g_cfg.fftSpanIdx, s_held, hud);
+      Screens::renderFft(s_cache.fft, g_cfg.fftSpanIdx, s_held, hud);
       break;
     }
 
@@ -325,7 +355,6 @@ void loop() {
       uint16_t stepMs = Screens::getRollSampleMs(g_cfg.rollTimeIdx);
       if (!s_held && (now - s_rollLastSampleMs) >= stepMs) {
         s_rollLastSampleMs = now;
-        // Shift left 1 pixel and append oversampled ADC reading on right
         for (uint8_t i = 0; i < OLED_WIDTH - 1; ++i) {
           g_dsp.wave[i] = g_dsp.wave[i + 1];
         }
@@ -334,6 +363,30 @@ void loop() {
       }
       uint32_t elapsedSec = (now - s_rollStartMs) / 1000UL;
       Screens::renderRoll(s_rollValid, g_cfg.rollTimeIdx, elapsedSec, s_held, hud);
+      break;
+    }
+
+    case MODE_CLK: {
+      if (!s_held) {
+        ClkResult cr = Analyzers::sampleClkWindow(g_cfg.clkDivIdx);
+        if (!Buttons::anyRawPressed()) {
+          s_cache.clk = cr;
+        }
+      }
+      digitalWrite(PIN_LED, s_cache.clk.pulseHigh ? HIGH : LOW);
+      Screens::renderClk(s_cache.clk, g_cfg.clkDivIdx, s_held, hud);
+      break;
+    }
+
+    case MODE_VU: {
+      if (!s_held) {
+        VuResult vr = Analyzers::analyzeVu();
+        if (!Buttons::anyRawPressed()) {
+          s_cache.vu = vr;
+        }
+      }
+      digitalWrite(PIN_LED, s_cache.vu.clipped ? HIGH : LOW);
+      Screens::renderVu(s_cache.vu, s_held, hud);
       break;
     }
 

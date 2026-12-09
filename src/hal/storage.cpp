@@ -7,7 +7,7 @@ namespace {
 constexpr uint16_t SLOT_SIZE = 16;
 constexpr uint16_t SLOT_COUNT = 16;
 constexpr uint8_t  MAGIC_BYTE = 0xA7;
-constexpr uint8_t  SCHEMA_VER = 1;
+constexpr uint8_t  SCHEMA_VER = 2;
 
 struct EepromRecord {
   uint8_t magic;
@@ -35,10 +35,11 @@ uint8_t computeChecksum(const EepromRecord &rec) {
 }
 
 void sanitize(AppSettings &cfg) {
-  if (cfg.mode > MODE_ROLL) cfg.mode = MODE_SCOPE;
+  if (cfg.mode > MODE_VU)   cfg.mode = MODE_SCOPE;
   if (cfg.scopeTimeIdx > 7) cfg.scopeTimeIdx = 3; // 2.0ms default
   if (cfg.rollTimeIdx > 5)  cfg.rollTimeIdx = 3;  // 0.5s/div default
   if (cfg.fftSpanIdx > 2)   cfg.fftSpanIdx = 0;   // 20 kHz default
+  if (cfg.clkDivIdx > 3)    cfg.clkDivIdx = 0;    // x1 default
   if (cfg.hudMode > HUD_OFF) cfg.hudMode = HUD_AUTO;
   cfg.trigFalling = cfg.trigFalling ? 1 : 0;
   cfg.trigMode = (cfg.trigMode <= (uint8_t)TRIG_NORMAL) ? cfg.trigMode : (uint8_t)TRIG_AUTO;
@@ -54,6 +55,7 @@ void Storage::loadDefaults(AppSettings &cfg) {
   cfg.scopeTimeIdx = 3; // 2.0ms
   cfg.rollTimeIdx  = 3; // 0.5s/div
   cfg.fftSpanIdx   = 0; // 20 kHz
+  cfg.clkDivIdx    = 0; // x1
   cfg.hudMode      = HUD_AUTO;
   cfg.trigFalling  = 0;
   cfg.trigMode     = TRIG_AUTO;
